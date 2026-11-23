@@ -9,7 +9,7 @@ produces `gridmenu-X.Y.Z+26.3.jar` (pins in `gradle-26.3.properties`, Minecraft 
 `src/mc26_3/java` and `src/mc26_3/resources` replace the same-named file of `src/main`; `src/mc26_3/remove.txt` lists main
 files the 26.3 jar drops. `verifyMixinClasses` (part of `check`) fails when a mixins.json entry has no class in that variant.
 Check each jar against the Minecraft versions it claims without starting the game:
-`python C:\Users\Rasmus\.claude\skills\minecraft-mods\scripts\linkcheck.py <jar> <mapped minecraft jar>`.
+`python <minecraft-mods skill>/scripts/linkcheck.py <jar> <mapped minecraft jar>`.
 Expected report: the 26.1 jar lists the `setScreen` handler of `ScreenSwapMixin` as missing on 26.2 (a `require = 0` twin of
 `setScreenAndShow`); the 26.3 jar is clean.
 
@@ -21,4 +21,4 @@ Expected report: the 26.1 jar lists the `setScreen` handler of `ScreenSwapMixin`
 | `RenderPipelines.GUI_TEXTURED`, `blit`, `blitSprite` | `com.mojang.blaze3d.pipeline.RenderPipeline` | `com.mojang.renderpearl.api.pipeline.RenderPipeline` | none: the direct names compile per variant, which is why the jars are separate |
 | Mod Menu | 18.0.0 (20.0.3 on 26.2) | 21.0.0 | mixins on Mod Menu classes are `@Pseudo`; `modmenu` dependency range is `${modmenu_range}` in `fabric.mod.json` |
 
-Full 26.3 table: `C:\Users\Rasmus\Desktop\Ny mappe (3)\mc-26.3-splits.md`.
+Full 26.3 table: kept with the `minecraft-mods` skill.
