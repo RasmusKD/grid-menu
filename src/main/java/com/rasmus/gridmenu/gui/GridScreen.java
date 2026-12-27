@@ -14,11 +14,12 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,7 +33,9 @@ import java.util.Map;
  * title, search box and Done button. Shows the same top-level mod set Mod
  * Menu's own list would show.
  */
-public class GridScreen extends Screen {
+public class GridScreen extends ModScreen {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("gridmenu");
 
     private static final int HEADER_H = 44;
     private static final int MARGIN = 10;
@@ -99,6 +102,8 @@ public class GridScreen extends Screen {
     private final java.util.Set<String> brokenIcons = new java.util.HashSet<>();
     /** Cached per mod id like ModsScreen.modHasConfigScreen; a throwing factory counts as none. */
     private final Map<String, Boolean> hasConfigCache = new HashMap<>();
+    /** Installed mods the current view leaves out because the player hid them. */
+    private int hiddenCount;
 
     /** Probed once per screen: does the running Mod Menu still ship the legacy button sheet? */
     private Boolean legacyGearSheet;
@@ -125,7 +130,10 @@ public class GridScreen extends Screen {
 
     @Override
     protected void init() {
-        searchBox = new EditBox(this.font, this.width / 2 - 90, (HEADER_H - 18) / 2, 180, 18,
+        // Centered, but never under the buttons on a small window.
+        int searchX = this.width / 2 - 90;
+        searchBox = new EditBox(this.font, searchX, (HEADER_H - 18) / 2,
+                Math.min(180, headerListX() - 6 - searchX), 18,
                 Component.literal("Search"));
         searchBox.setValue(query);
         searchBox.setResponder(text -> {
@@ -133,6 +141,8 @@ public class GridScreen extends Screen {
             rebuildList();
         });
         addRenderableWidget(searchBox);
+        // Typing searches at once, like Mod Menu's own list.
+        setInitialFocus(searchBox);
 
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> onClose())
                 .bounds(this.width - MARGIN - 76, (HEADER_H - 20) / 2, 76, 20)
@@ -156,6 +166,7 @@ public class GridScreen extends Screen {
         int libraryMode = libraryVisibilityMode();
         String needle = query.toLowerCase(Locale.ROOT);
         List<Mod> mods = new ArrayList<>();
+        hiddenCount = 0;
         for (Mod mod : ModMenu.MODS.values()) {
             if (mod.isHidden()) {
                 continue;
@@ -167,10 +178,11 @@ public class GridScreen extends Screen {
                     && (libraryMode == LIBRARIES_HIDE || !hasConfig(mod.getId()))) {
                 continue;
             }
-            if (config.privacyLock && config.lockedHidden.contains(mod.getId())) {
+            if (GridMenu.isLockedHidden(mod.getId())) {
                 continue;
             }
             if (!config.showHidden && config.hiddenMods.contains(mod.getId())) {
+                hiddenCount++;
                 continue;
             }
             if (!matchesSearch(mod, needle)) {
@@ -408,8 +420,7 @@ public class GridScreen extends Screen {
      * sit above the header band drawn here.
      */
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        super.extractBackground(graphics, mouseX, mouseY, delta);
+    protected void drawBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         // Dark translucent wash so the world/panorama never bleeds through the tiles.
         graphics.fill(0, 0, this.width, this.height, 0xB0101014);
 
@@ -440,7 +451,6 @@ public class GridScreen extends Screen {
 
         // Left cluster: "Mods" plus live counts for the current view. In
         // show-hidden view the hidden count is skipped, they are on screen.
-        int hiddenCount = GridMenu.config().hiddenMods.size();
         String counts = visible.size() + " shown";
         if (!showHidden && hiddenCount > 0) {
             counts += " · " + hiddenCount + " hidden";
@@ -497,7 +507,7 @@ public class GridScreen extends Screen {
         return legacyGearSheet;
     }
 
-    /** Muted divider band: centered label between lines, or one plain line when unlabeled. */
+    /** Muted divider band: centered label between lines. */
     private void renderDivider(GuiGraphicsExtractor graphics, String label, int dy) {
         if (dy + DIVIDER_H <= viewportTop() || dy >= viewportBottom()) {
             return;
@@ -505,10 +515,6 @@ public class GridScreen extends Screen {
         int lineY = dy + DIVIDER_H / 2;
         int left = gridLeft();
         int right = this.width - left;
-        if (label.isEmpty()) {
-            graphics.fill(left, lineY, right, lineY + 1, 0xFF3A3F47);
-            return;
-        }
         int labelWidth = this.font.width(label);
         int labelLeft = (this.width - labelWidth) / 2;
         graphics.fill(left, lineY, labelLeft - 6, lineY + 1, 0xFF3A3F47);
@@ -519,7 +525,7 @@ public class GridScreen extends Screen {
     /** Draws one of the mod's 16x16 control icons (eyes, stars); they fill their canvas. */
     private static void blitControl(GuiGraphicsExtractor graphics, Identifier texture,
             int x, int y, int color) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y,
+        GuiDraw.blit(graphics, texture, x, y,
                 0.0F, 0.0F, EYE_SIZE, EYE_SIZE, EYE_SIZE, EYE_SIZE, color);
     }
 
@@ -571,12 +577,12 @@ public class GridScreen extends Screen {
                     && mouseY >= gy && mouseY < gy + GEAR_SIZE;
             if (useLegacyGearSheet()) {
                 // Mod Menu 18's 20x20 configure button from its 32x64 sheet, hovered row at v=20.
-                graphics.blit(RenderPipelines.GUI_TEXTURED, CONFIGURE_BUTTON_TEXTURE,
+                GuiDraw.blit(graphics, CONFIGURE_BUTTON_TEXTURE,
                         gx, gy, 0.0F, gearHovered ? 20.0F : 0.0F,
-                        GEAR_SIZE, GEAR_SIZE, 32, 64);
+                        GEAR_SIZE, GEAR_SIZE, 32, 64, 0xFFFFFFFF);
             } else {
                 // Mod Menu 20 ships gui sprites instead.
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED,
+                GuiDraw.sprite(graphics,
                         gearHovered ? CONFIGURE_SPRITE_FOCUSED : CONFIGURE_SPRITE_ENABLED,
                         gx, gy, GEAR_SIZE, GEAR_SIZE);
             }
@@ -624,12 +630,12 @@ public class GridScreen extends Screen {
     private void blitIcon(GuiGraphicsExtractor graphics, Mod mod, int x, int y, int color) {
         Identifier icon = iconFor(mod);
         try {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y,
+            GuiDraw.blit(graphics, icon, x, y,
                     0.0F, 0.0F, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE, color);
         } catch (Throwable broken) {
             brokenIcons.add(mod.getId());
             iconCache.remove(mod.getId());
-            graphics.blit(RenderPipelines.GUI_TEXTURED, FALLBACK_ICON, x, y,
+            GuiDraw.blit(graphics, FALLBACK_ICON, x, y,
                     0.0F, 0.0F, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE, color);
         }
     }
@@ -641,6 +647,11 @@ public class GridScreen extends Screen {
             return FALLBACK_ICON;
         }
         Identifier cached = iconCache.get(id);
+        if (cached != null && GuiDraw.closed(cached)) {
+            // A resource reload closed the icons; load them all again.
+            releaseIcons();
+            cached = null;
+        }
         if (cached != null) {
             return cached;
         }
@@ -649,11 +660,9 @@ public class GridScreen extends Screen {
             if (iconHandler == null) {
                 iconHandler = new FabricIconHandler();
             }
-            DynamicTexture texture = mod.getIcon(iconHandler, 64);
-            if (texture != null) {
-                location = Identifier.fromNamespaceAndPath("gridmenu",
-                        id.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_") + "_icon");
-                Minecraft.getInstance().getTextureManager().register(location, texture);
+            Identifier icon = GuiDraw.icon(mod, iconHandler);
+            if (icon != null) {
+                location = icon;
             }
         } catch (Throwable ignored) {
             brokenIcons.add(id);
@@ -661,6 +670,20 @@ public class GridScreen extends Screen {
         }
         iconCache.put(id, location);
         return location;
+    }
+
+    /** Another mod's screen can fail to open; that mod then loses its gear, and the game goes on. */
+    private void openConfig(String modId) {
+        try {
+            Screen configScreen = ModMenu.getConfigScreen(modId, this);
+            if (configScreen != null) {
+                this.minecraft.setScreenAndShow(configScreen);
+            }
+        } catch (Throwable e) {
+            LOGGER.error("The settings screen of {} could not be opened", modId, e);
+            hasConfigCache.put(modId, false);
+            this.minecraft.setScreenAndShow(this);
+        }
     }
 
     @Override
@@ -684,7 +707,7 @@ public class GridScreen extends Screen {
             GridMenu.saveConfig();
             GridMenu.suppressSwap = true;
             try {
-                GridMenu.openScreen(this.minecraft, new ModsScreen(parent));
+                this.minecraft.setScreenAndShow(new ModsScreen(parent));
             } finally {
                 GridMenu.suppressSwap = false;
             }
@@ -717,10 +740,7 @@ public class GridScreen extends Screen {
                 int gx = gearX(x);
                 int gy = y + (TILE_H - GEAR_SIZE) / 2;
                 if (mx >= gx && mx < gx + GEAR_SIZE && my >= gy && my < gy + GEAR_SIZE) {
-                    Screen configScreen = ModMenu.getConfigScreen(mod.getId(), this);
-                    if (configScreen != null) {
-                        GridMenu.openScreen(this.minecraft, configScreen);
-                    }
+                    openConfig(mod.getId());
                     return true;
                 }
             }
@@ -786,7 +806,7 @@ public class GridScreen extends Screen {
 
     @Override
     public void onClose() {
-        GridMenu.openScreen(this.minecraft, parent);
+        this.minecraft.setScreenAndShow(parent);
     }
 
     @Override
@@ -794,6 +814,11 @@ public class GridScreen extends Screen {
         // Symmetric teardown: the cleared caches and nulled handler make the
         // next render (after a config-screen round trip) rebuild everything
         // lazily, and transient icon failures get a fresh retry.
+        releaseIcons();
+        super.removed();
+    }
+
+    private void releaseIcons() {
         for (Identifier location : iconCache.values()) {
             if (location != null && "gridmenu".equals(location.getNamespace())) {
                 Minecraft.getInstance().getTextureManager().release(location);
@@ -805,6 +830,5 @@ public class GridScreen extends Screen {
             iconHandler.close();
             iconHandler = null;
         }
-        super.removed();
     }
 }
