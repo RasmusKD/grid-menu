@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "gridmenu-test",
+  "version": "1.0.0",
+  "name": "Grid Menu client gametest",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "com.rasmus.gridmenu.test.GridMenuClientGameTest"
+    ]
+  },
+  "depends": {
+    "gridmenu": "*"
+  }
+}

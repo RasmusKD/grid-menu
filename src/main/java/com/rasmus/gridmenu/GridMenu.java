@@ -1,9 +1,11 @@
 package com.rasmus.gridmenu;
 
+import com.terraformersmc.modmenu.gui.ModsScreen;
+import com.rasmus.gridmenu.mixin.ModsScreenAccessor;
+import com.rasmus.gridmenu.gui.GridScreen;
 import com.rasmus.gridmenu.config.GridMenuConfig;
 import me.shedaniel.autoconfig.AutoConfig;
 import me.shedaniel.autoconfig.ConfigHolder;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
 /** Config access, the screen-swap reentry guard, and the screen opener. */
@@ -71,19 +73,11 @@ public final class GridMenu {
         return config.privacyLock && config.lockedHidden.contains(modId);
     }
 
-    /**
-     * The screen setter was renamed setScreen -> setScreenAndShow in 26.2,
-     * so resolve it by name at runtime; the runtime uses Mojang names, so
-     * both spellings are reachable. Reflection is safer than signature
-     * matching here, since clearClientLevel shares the same signature.
-     */
-    public static void openScreen(Minecraft minecraft, Screen screen) {
-        for (String name : new String[] {"setScreenAndShow", "setScreen"}) {
-            try {
-                minecraft.getClass().getMethod(name, Screen.class).invoke(minecraft, screen);
-                return;
-            } catch (ReflectiveOperationException ignored) {
-            }
+    /** The grid in place of Mod Menu's screen, unless the player prefers the classic list. */
+    public static Screen swap(Screen screen) {
+        if (screen instanceof ModsScreen modsScreen && replaceModsScreen() && preferGridView() && !suppressSwap) {
+            return new GridScreen(((ModsScreenAccessor) modsScreen).gridmenu$getPreviousScreen());
         }
+        return screen;
     }
 }

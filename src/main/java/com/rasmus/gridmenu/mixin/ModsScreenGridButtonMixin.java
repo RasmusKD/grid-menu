@@ -40,7 +40,7 @@ public abstract class ModsScreenGridButtonMixin extends Screen {
         Button button = Button.builder(Component.literal("Grid"), b -> {
                     GridMenu.config().preferGridView = true;
                     GridMenu.saveConfig();
-                    GridMenu.openScreen(Minecraft.getInstance(), new GridScreen(previous));
+                    Minecraft.getInstance().setScreenAndShow(new GridScreen(previous));
                 })
                 .bounds(this.width - 52, 22, 48, 20)
                 .tooltip(Tooltip.create(Component.literal("Grid view")))
